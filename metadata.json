@@ -1,0 +1,6 @@
+{
+  "name": "DreWork",
+  "description": "Manage People. Simplify Work. Multi-tenant workforce management SaaS by DreStone AI Labs featuring strict GPS geofence & live selfie attendance, automated Indian & global payroll, overtime, leave/comp-off workflows, and DreAI workforce intelligence.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

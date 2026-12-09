@@ -1,0 +1,768 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'divakaraggala@gmail.com';
+    }
+
+    function isCompanyDoc(companyId) {
+      return exists(/databases/$(database)/documents/companies/$(companyId));
+    }
+
+    function companyData(companyId) {
+      return get(/databases/$(database)/documents/companies/$(companyId)).data;
+    }
+
+    function isCompanyOwner(companyId) {
+      return isSignedIn() && isCompanyDoc(companyId) && companyData(companyId).ownerUid == request.auth.uid;
+    }
+
+    function isCompanyManager(companyId) {
+      return isSignedIn() && isCompanyDoc(companyId) &&
+             (companyData(companyId).ownerUid == request.auth.uid || request.auth.uid in companyData(companyId).managerUids);
+    }
+
+    function isCompanyMember(companyId) {
+      return isSignedIn() && isCompanyDoc(companyId) &&
+             (companyData(companyId).ownerUid == request.auth.uid ||
+              request.auth.uid in companyData(companyId).memberUids ||
+              request.auth.uid in companyData(companyId).managerUids);
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.role in ['OWNER', 'HR', 'SUPERVISOR', 'EMPLOYEE', 'UNASSIGNED'] &&
+             isValidOptString(data, 'photoUrl', 500) &&
+             isValidOptString(data, 'companyId', 128) &&
+             isValidOptString(data, 'employeeDocId', 128) &&
+             isValidOptString(data, 'branchId', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCompany(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.businessType is string && data.businessType.size() >= 2 && data.businessType.size() <= 80 &&
+             isValidOptString(data, 'registeredAddress', 250) &&
+             isValidOptString(data, 'companyEmail', 160) &&
+             isValidOptString(data, 'phoneNumber', 40) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+             (!('employeeCountCap' in data) || (data.employeeCountCap is int && data.employeeCountCap >= 1 && data.employeeCountCap <= 100000)) &&
+             (!('workingDays' in data) || isValidStringList(data.workingDays, 7)) &&
+             (!('workHoursPerDay' in data) || (data.workHoursPerDay is number && data.workHoursPerDay > 0 && data.workHoursPerDay <= 24)) &&
+             (!('payrollDivisor' in data) || (data.payrollDivisor is int && (data.payrollDivisor == 26 || data.payrollDivisor == 30 || data.payrollDivisor == 28))) &&
+             (!('overtimeMultiplier' in data) || (data.overtimeMultiplier is number && data.overtimeMultiplier >= 1.0 && data.overtimeMultiplier <= 4.0)) &&
+             (!('lateGraceMinutes' in data) || (data.lateGraceMinutes is int && data.lateGraceMinutes >= 0 && data.lateGraceMinutes <= 120)) &&
+             isValidOptString(data, 'latePenaltyRule', 64) &&
+             (!('earlyLeaveMinutes' in data) || (data.earlyLeaveMinutes is int && data.earlyLeaveMinutes >= 0 && data.earlyLeaveMinutes <= 120)) &&
+             isValidOptString(data, 'subscriptionPlan', 64) &&
+             (!('subscriptionStatus' in data) || data.subscriptionStatus in ['ACTIVE', 'TRIAL', 'SUSPENDED']) &&
+             isValidOptString(data, 'gstin', 24) &&
+             isValidOptString(data, 'countryCode', 8) &&
+             isValidOptString(data, 'currencyCode', 8) &&
+             isValidOptString(data, 'billingCycle', 16) &&
+             (!('trialEndsAtEpochMs' in data) || (data.trialEndsAtEpochMs is int && data.trialEndsAtEpochMs >= 0)) &&
+             isValidOptString(data, 'nextBillingDateIso', 20) &&
+             (!('onboardingCompleted' in data) || data.onboardingCompleted is bool) &&
+             data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 32 &&
+             isValidStringList(data.managerUids, 50) &&
+             isValidStringList(data.memberUids, 2500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCompanyInvite(data) {
+      return data.companyId is string && isValidId(data.companyId) &&
+             data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.defaultBranchId is string && isValidId(data.defaultBranchId) &&
+             data.defaultBranchName is string && data.defaultBranchName.size() >= 1 && data.defaultBranchName.size() <= 120 &&
+             isValidStringList(data.managerUids, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmployeeInvite(data) {
+      return data.inviteToken is string && isValidId(data.inviteToken) &&
+             data.companyId is string && isValidId(data.companyId) &&
+             data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.employeeDocId is string && isValidId(data.employeeDocId) &&
+             data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 160 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+             data.role in ['EMPLOYEE', 'SUPERVISOR', 'HR'] &&
+             data.branchId is string && isValidId(data.branchId) &&
+             isValidOptString(data, 'branchName', 120) &&
+             isValidOptString(data, 'shiftName', 100) &&
+             isValidOptString(data, 'department', 80) &&
+             isValidOptString(data, 'designation', 80) &&
+             data.status in ['PENDING', 'ACCEPTED', 'REVOKED'] &&
+             data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128 &&
+             isValidOptString(data, 'invitedByName', 120) &&
+             isValidOptString(data, 'acceptedByUid', 128) &&
+             (!('expiresAtEpochMs' in data) || (data.expiresAtEpochMs is int && data.expiresAtEpochMs >= 0)) &&
+             isValidStringList(data.managerUids, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBranch(data, companyId) {
+      return data.companyId == companyId &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             isValidOptString(data, 'address', 250) &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.geofenceRadiusMeters is int && data.geofenceRadiusMeters >= 25 && data.geofenceRadiusMeters <= 5000 &&
+             data.requireLiveSelfie is bool &&
+             data.strictGeofence is bool &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidStringList(data.memberUids, 250) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidShift(data, companyId) {
+      return data.companyId == companyId &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             data.shiftType in ['GENERAL', 'MORNING', 'EVENING', 'NIGHT', 'ROTATIONAL', 'CUSTOM'] &&
+             data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10 &&
+             data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10 &&
+             data.overnight is bool &&
+             (!('breakMinutes' in data) || (data.breakMinutes is int && data.breakMinutes >= 0 && data.breakMinutes <= 240)) &&
+             (!('gracePeriodMinutes' in data) || (data.gracePeriodMinutes is int && data.gracePeriodMinutes >= 0 && data.gracePeriodMinutes <= 120)) &&
+             (!('weeklyOffDays' in data) || isValidStringList(data.weeklyOffDays, 7)) &&
+             (!('overtimeAfterMinutes' in data) || (data.overtimeAfterMinutes is int && data.overtimeAfterMinutes >= 60 && data.overtimeAfterMinutes <= 1440)) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidStringList(data.memberUids, 250) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHoliday(data, companyId) {
+      return data.companyId == companyId &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.dateIso is string && data.dateIso.size() >= 8 && data.dateIso.size() <= 20 &&
+             data.holidayType in ['PUBLIC', 'OPTIONAL', 'COMPANY'] &&
+             data.paidHoliday is bool &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidStringList(data.memberUids, 250) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmployeeRecord(data, companyId) {
+      return data.companyId == companyId &&
+             data.employeeUid is string && data.employeeUid.size() >= 1 && data.employeeUid.size() <= 128 &&
+             data.employeeCode is string && data.employeeCode.size() >= 2 && data.employeeCode.size() <= 32 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             isValidOptString(data, 'phone', 40) &&
+             isValidOptString(data, 'department', 80) &&
+             isValidOptString(data, 'team', 80) &&
+             isValidOptString(data, 'designation', 80) &&
+             data.role in ['OWNER', 'HR', 'SUPERVISOR', 'EMPLOYEE'] &&
+             data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 128 &&
+             isValidOptString(data, 'branchName', 120) &&
+             isValidOptString(data, 'shiftId', 128) &&
+             isValidOptString(data, 'shiftName', 100) &&
+             isValidOptString(data, 'inviteToken', 64) &&
+             data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary <= 10000000 &&
+             (!('basicPercent' in data) || (data.basicPercent is number && data.basicPercent >= 0 && data.basicPercent <= 100)) &&
+             (!('hraPercent' in data) || (data.hraPercent is number && data.hraPercent >= 0 && data.hraPercent <= 100)) &&
+             (!('allowances' in data) || (data.allowances is number && data.allowances >= 0)) &&
+             (!('pfApplicable' in data) || data.pfApplicable is bool) &&
+             (!('esiApplicable' in data) || data.esiApplicable is bool) &&
+             (!('professionalTax' in data) || (data.professionalTax is number && data.professionalTax >= 0)) &&
+             (!('tdsMonthly' in data) || (data.tdsMonthly is number && data.tdsMonthly >= 0)) &&
+             (!('paidLeaveBalance' in data) || (data.paidLeaveBalance is number && data.paidLeaveBalance >= 0)) &&
+             (!('compOffBalance' in data) || (data.compOffBalance is number && data.compOffBalance >= 0)) &&
+             data.employmentStatus in ['ACTIVE', 'INACTIVE'] &&
+             isValidStringList(data.managerUids, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendance(data, companyId) {
+      return data.companyId == companyId &&
+             data.employeeUid is string && data.employeeUid.size() >= 1 && data.employeeUid.size() <= 128 &&
+             isValidOptString(data, 'employeeCode', 32) &&
+             data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+             data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 128 &&
+             isValidOptString(data, 'branchName', 120) &&
+             isValidOptString(data, 'shiftName', 100) &&
+             data.dateIso is string && data.dateIso.size() >= 8 && data.dateIso.size() <= 20 &&
+             data.status in [
+               'PRESENT', 'LATE', 'EARLY_DEPARTURE', 'HALF_DAY', 'ABSENT',
+               'PAID_LEAVE', 'UNPAID_LEAVE', 'WEEKLY_OFF', 'PUBLIC_HOLIDAY',
+               'HOLIDAY_WORKING', 'OVERTIME', 'MISSING_CHECKOUT', 'CORRECTED'
+             ] &&
+             data.checkInIso is string && data.checkInIso.size() >= 4 && data.checkInIso.size() <= 40 &&
+             isValidOptString(data, 'checkOutIso', 40) &&
+             (!('checkInLat' in data) || (data.checkInLat is number && data.checkInLat >= -90.0 && data.checkInLat <= 90.0)) &&
+             (!('checkInLng' in data) || (data.checkInLng is number && data.checkInLng >= -180.0 && data.checkInLng <= 180.0)) &&
+             data.checkInDistanceMeters is number && data.checkInDistanceMeters >= 0 && data.checkInDistanceMeters <= 500000 &&
+             (!('checkInAccuracyMeters' in data) || (data.checkInAccuracyMeters is number && data.checkInAccuracyMeters >= 0)) &&
+             data.checkInMockDetected is bool &&
+             data.checkInSelfieThumb is string && data.checkInSelfieThumb.size() >= 4 && data.checkInSelfieThumb.size() <= 120000 &&
+             (!('checkOutLat' in data) || (data.checkOutLat is number && data.checkOutLat >= -90.0 && data.checkOutLat <= 90.0)) &&
+             (!('checkOutLng' in data) || (data.checkOutLng is number && data.checkOutLng >= -180.0 && data.checkOutLng <= 180.0)) &&
+             (!('checkOutDistanceMeters' in data) || (data.checkOutDistanceMeters is number && data.checkOutDistanceMeters >= 0)) &&
+             isValidOptString(data, 'checkOutSelfieThumb', 120000) &&
+             (!('workedMinutes' in data) || (data.workedMinutes is int && data.workedMinutes >= 0 && data.workedMinutes <= 1440)) &&
+             (!('overtimeMinutes' in data) || (data.overtimeMinutes is int && data.overtimeMinutes >= 0 && data.overtimeMinutes <= 720)) &&
+             isValidOptString(data, 'auditTrail', 600) &&
+             (!('verifiedBySupervisor' in data) || data.verifiedBySupervisor is bool) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkRequest(data, companyId) {
+      return data.companyId == companyId &&
+             data.employeeUid is string && data.employeeUid.size() >= 1 && data.employeeUid.size() <= 128 &&
+             isValidOptString(data, 'employeeCode', 32) &&
+             data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+             data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 128 &&
+             isValidOptString(data, 'branchName', 120) &&
+             data.requestType in ['LEAVE', 'COMP_OFF', 'OVERTIME', 'CORRECTION'] &&
+             data.targetDateIso is string && data.targetDateIso.size() >= 8 && data.targetDateIso.size() <= 20 &&
+             isValidOptString(data, 'endDateIso', 20) &&
+             isValidOptString(data, 'leaveType', 32) &&
+             (!('requestedMinutes' in data) || (data.requestedMinutes is int && data.requestedMinutes >= 0 && data.requestedMinutes <= 1440)) &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500 &&
+             isValidOptString(data, 'failureContext', 300) &&
+             data.status in ['PENDING_SUPERVISOR', 'PENDING_HR', 'APPROVED', 'REJECTED'] &&
+             isValidOptString(data, 'supervisorActionBy', 128) &&
+             isValidOptString(data, 'hrActionBy', 128) &&
+             isValidOptString(data, 'reviewerNote', 300) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayslip(data, companyId) {
+      return data.companyId == companyId &&
+             data.employeeUid is string && data.employeeUid.size() >= 1 && data.employeeUid.size() <= 128 &&
+             isValidOptString(data, 'employeeCode', 32) &&
+             data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+             isValidOptString(data, 'department', 80) &&
+             isValidOptString(data, 'designation', 80) &&
+             data.monthKey is string && data.monthKey.size() >= 6 && data.monthKey.size() <= 12 &&
+             data.monthLabel is string && data.monthLabel.size() >= 3 && data.monthLabel.size() <= 40 &&
+             data.grossSalary is number && data.grossSalary >= 0 &&
+             data.netSalary is number && data.netSalary >= 0 &&
+             data.payrollStatus in ['DRAFT', 'HR_VERIFIED', 'LOCKED_AUTHORIZED'] &&
+             isValidOptString(data, 'authorizedBy', 120) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data, companyId) {
+      return data.companyId == companyId &&
+             data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 2 && data.message.size() <= 600 &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120 &&
+             isValidOptString(data, 'authorRole', 32) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidStringList(data.memberUids, 250) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data, companyId) {
+      return data.companyId == companyId &&
+             data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 500 &&
+             data.category in ['ATTENDANCE', 'APPROVAL', 'PAYROLL', 'ALERT'] &&
+             data.unread is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.companyId is string && isValidId(data.companyId) &&
+             data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+             data.employeeUid is string && data.employeeUid.size() >= 1 && data.employeeUid.size() <= 128 &&
+             data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+             data.category in ['ATTENDANCE', 'PAYROLL', 'GPS_ISSUE', 'BILLING', 'GENERAL'] &&
+             data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140 &&
+             data.description is string && data.description.size() >= 3 && data.description.size() <= 800 &&
+             (!('priority' in data) || data.priority in ['LOW', 'MEDIUM', 'HIGH']) &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             isValidOptString(data, 'adminReply', 500) &&
+             isValidStringList(data.managerUids, 25) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSaasPlan(data) {
+      return data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+             data.maxEmployees is int && data.maxEmployees >= 1 && data.maxEmployees <= 100000 &&
+             data.monthlyPriceInr is number && data.monthlyPriceInr >= 0 &&
+             data.featuresSummary is string && data.featuresSummary.size() >= 3 && data.featuresSummary.size() <= 400 &&
+             data.active is bool &&
+             isValidOptString(data, 'updatedBy', 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformLedger(data) {
+      return data.companyId is string && isValidId(data.companyId) &&
+             data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+             (!('subtotalInr' in data) || (data.subtotalInr is number && data.subtotalInr >= 0)) &&
+             (!('gstAmountInr' in data) || (data.gstAmountInr is number && data.gstAmountInr >= 0)) &&
+             data.amountInr is number && data.amountInr >= 0 &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 60 &&
+             isValidOptString(data, 'billingCycle', 16) &&
+             isValidOptString(data, 'paymentMethod', 32) &&
+             isValidOptString(data, 'transactionRef', 80) &&
+             isValidOptString(data, 'gstin', 24) &&
+             data.paymentStatus in ['PAID', 'PENDING', 'PENDING_VERIFICATION', 'FAILED'] &&
+             data.billingMonth is string && data.billingMonth.size() >= 3 && data.billingMonth.size() <= 40 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.companyId is string && isValidId(data.companyId) &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+             data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 32 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 100 &&
+             data.details is string && data.details.size() >= 2 && data.details.size() <= 500 &&
+             isValidStringList(data.managerUids, 50) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTelemetryEvent(data) {
+      return data.companyId is string && isValidId(data.companyId) &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 64 &&
+             data.severity in ['INFO', 'WARN', 'ERROR', 'CRITICAL'] &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+             (!('latencyMs' in data) || (data.latencyMs is int && data.latencyMs >= 0)) &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 32 &&
+             data.osApi is int && data.osApi >= 21 && data.osApi <= 99 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /user_accounts/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role in ['EMPLOYEE', 'UNASSIGNED', 'OWNER'] &&
+                       (incoming().role != 'OWNER' ||
+                        (('companyId' in incoming()) && isCompanyOwner(incoming().companyId))) &&
+                       isValidUserAccount(incoming());
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserAccount(incoming()) &&
+                       (incoming().role == existing().role ||
+                        incoming().role == 'EMPLOYEE' ||
+                        incoming().role == 'UNASSIGNED' ||
+                        (('companyId' in incoming()) && isCompanyOwner(incoming().companyId)) ||
+                        (('companyId' in incoming()) && ('employeeDocId' in incoming()) &&
+                         exists(/databases/$(database)/documents/companies/$(incoming().companyId)/employees/$(incoming().employeeDocId)) &&
+                         get(/databases/$(database)/documents/companies/$(incoming().companyId)/employees/$(incoming().employeeDocId)).data.employeeUid == request.auth.uid &&
+                         get(/databases/$(database)/documents/companies/$(incoming().companyId)/employees/$(incoming().employeeDocId)).data.role == incoming().role)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'companyId', 'employeeDocId', 'role', 'branchId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /companies/{companyId} {
+      allow get: if isSignedIn() && isValidId(companyId) &&
+                    (request.auth.uid in existing().memberUids ||
+                     existing().ownerUid == request.auth.uid ||
+                     isSuperAdmin());
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in existing().memberUids || isSuperAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(companyId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       request.auth.uid in incoming().managerUids &&
+                       request.auth.uid in incoming().memberUids &&
+                       isValidCompany(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(companyId) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCompany(incoming()) && (
+                         (existing().ownerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'companyName', 'businessType', 'registeredAddress', 'companyEmail', 'phoneNumber',
+                            'employeeCountCap', 'workingDays', 'workHoursPerDay', 'payrollDivisor',
+                            'overtimeMultiplier', 'lateGraceMinutes', 'latePenaltyRule', 'earlyLeaveMinutes',
+                            'subscriptionPlan', 'subscriptionStatus', 'gstin', 'countryCode', 'currencyCode',
+                            'billingCycle', 'trialEndsAtEpochMs', 'nextBillingDateIso', 'onboardingCompleted',
+                            'managerUids', 'memberUids', 'updatedAt'
+                          ])) ||
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'subscriptionPlan', 'subscriptionStatus', 'employeeCountCap', 'nextBillingDateIso', 'updatedAt'
+                          ])) ||
+                         // Self-join via invite: user adds only themselves to memberUids
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1)
+                       );
+      allow delete: if false;
+
+      match /branches/{branchId} {
+        allow get: if isSignedIn() && isValidId(branchId) &&
+                      (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(branchId) && isValidBranch(incoming(), companyId) &&
+                         isCompanyManager(companyId);
+        allow update: if isSignedIn() && isValidId(branchId) && isValidBranch(incoming(), companyId) &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isCompanyManager(companyId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'name', 'address', 'latitude', 'longitude', 'geofenceRadiusMeters',
+                              'requireLiveSelfie', 'strictGeofence', 'managerUids', 'memberUids', 'updatedAt'
+                            ])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                            request.auth.uid in incoming().memberUids &&
+                            incoming().memberUids.hasAll(existing().memberUids) &&
+                            incoming().memberUids.size() == existing().memberUids.size() + 1)
+                         );
+        allow delete: if isCompanyOwner(companyId) && isValidId(branchId);
+      }
+
+      match /shifts/{shiftId} {
+        allow get: if isSignedIn() && isValidId(shiftId) &&
+                      (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(shiftId) && isValidShift(incoming(), companyId) &&
+                         isCompanyManager(companyId);
+        allow update: if isSignedIn() && isValidId(shiftId) && isValidShift(incoming(), companyId) &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isCompanyManager(companyId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'name', 'shiftType', 'startTime', 'endTime', 'overnight', 'breakMinutes',
+                              'gracePeriodMinutes', 'weeklyOffDays', 'overtimeAfterMinutes',
+                              'managerUids', 'memberUids', 'updatedAt'
+                            ])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                            request.auth.uid in incoming().memberUids &&
+                            incoming().memberUids.hasAll(existing().memberUids))
+                         );
+        allow delete: if isCompanyOwner(companyId) && isValidId(shiftId);
+      }
+
+      match /holidays/{holidayId} {
+        allow get: if isSignedIn() && isValidId(holidayId) &&
+                      (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(holidayId) && isValidHoliday(incoming(), companyId) &&
+                         isCompanyManager(companyId);
+        allow update: if isSignedIn() && isValidId(holidayId) && isValidHoliday(incoming(), companyId) &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isCompanyManager(companyId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'dateIso', 'holidayType', 'paidHoliday', 'managerUids', 'memberUids', 'updatedAt'
+                            ])) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                            request.auth.uid in incoming().memberUids &&
+                            incoming().memberUids.hasAll(existing().memberUids))
+                         );
+        allow delete: if isCompanyOwner(companyId) && isValidId(holidayId);
+      }
+
+      match /employees/{employeeDocId} {
+        allow get: if isSignedIn() && isValidId(employeeDocId) &&
+                      (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(employeeDocId) && isValidEmployeeRecord(incoming(), companyId) && (
+                         isCompanyManager(companyId) ||
+                         (incoming().employeeUid == request.auth.uid && incoming().role == 'OWNER' && isCompanyOwner(companyId)) ||
+                         (incoming().employeeUid == request.auth.uid && incoming().role == 'EMPLOYEE' && incoming().monthlySalary == 0 && isCompanyMember(companyId))
+                       );
+        allow update: if isSignedIn() && isValidId(employeeDocId) && isValidEmployeeRecord(incoming(), companyId) &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isCompanyManager(companyId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'employeeUid', 'fullName', 'phone', 'department', 'team', 'designation', 'role',
+                              'branchId', 'branchName', 'shiftId', 'shiftName', 'inviteToken', 'monthlySalary',
+                              'basicPercent', 'hraPercent', 'allowances', 'pfApplicable', 'esiApplicable',
+                              'professionalTax', 'tdsMonthly', 'paidLeaveBalance', 'compOffBalance',
+                              'employmentStatus', 'managerUids', 'updatedAt'
+                            ])) ||
+                           (existing().employeeUid == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'updatedAt'])) ||
+                           // Invite claim binds pending employee record to authenticated user
+                           (existing().employeeUid.matches('^pending_.*') &&
+                            incoming().employeeUid == request.auth.uid &&
+                            isCompanyMember(companyId) &&
+                            ((request.auth.token.email_verified == true && existing().email.lower() == request.auth.token.email.lower()) ||
+                             (('inviteToken' in existing()) &&
+                              exists(/databases/$(database)/documents/employee_invites/$(existing().inviteToken)) &&
+                              get(/databases/$(database)/documents/employee_invites/$(existing().inviteToken)).data.status == 'PENDING' &&
+                              get(/databases/$(database)/documents/employee_invites/$(existing().inviteToken)).data.companyId == companyId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['employeeUid', 'updatedAt']))
+                         );
+        allow delete: if false;
+      }
+
+      match /attendance/{attendanceId} {
+        allow get: if isSignedIn() && isValidId(attendanceId) &&
+                      (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(attendanceId) && isValidAttendance(incoming(), companyId) && (
+                         (incoming().employeeUid == request.auth.uid &&
+                          incoming().checkInMockDetected == false &&
+                          isCompanyMember(companyId)) ||
+                         isCompanyManager(companyId)
+                       );
+        allow update: if isSignedIn() && isValidId(attendanceId) && isValidAttendance(incoming(), companyId) &&
+                         incoming().employeeUid == existing().employeeUid &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Employee single check-out only when not already checked out
+                           (existing().employeeUid == request.auth.uid &&
+                            (!('checkOutIso' in existing()) || existing().checkOutIso == null || existing().checkOutIso == '') &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'checkOutIso', 'checkOutLat', 'checkOutLng', 'checkOutDistanceMeters',
+                              'checkOutSelfieThumb', 'workedMinutes', 'overtimeMinutes', 'status', 'updatedAt'
+                            ])) ||
+                           // Supervisor / HR / Owner audit & verification
+                           (isCompanyManager(companyId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'status', 'workedMinutes', 'overtimeMinutes', 'auditTrail',
+                              'verifiedBySupervisor', 'updatedAt'
+                            ]))
+                         );
+        allow delete: if false;
+      }
+
+      match /requests/{requestId} {
+        allow get: if isSignedIn() && isValidId(requestId) &&
+                      (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(requestId) && isValidWorkRequest(incoming(), companyId) &&
+                         incoming().employeeUid == request.auth.uid &&
+                         incoming().status == 'PENDING_SUPERVISOR' &&
+                         isCompanyMember(companyId);
+        allow update: if isSignedIn() && isValidId(requestId) && isValidWorkRequest(incoming(), companyId) &&
+                         incoming().employeeUid == existing().employeeUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCompanyManager(companyId) &&
+                         (existing().status in ['PENDING_SUPERVISOR', 'PENDING_HR'] || isCompanyOwner(companyId)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'status', 'supervisorActionBy', 'hrActionBy', 'reviewerNote', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
+      match /payslips/{payslipId} {
+        allow get: if isSignedIn() && isValidId(payslipId) &&
+                      (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(payslipId) && isValidPayslip(incoming(), companyId) &&
+                         isCompanyManager(companyId) &&
+                         (incoming().payrollStatus != 'LOCKED_AUTHORIZED' || isCompanyOwner(companyId));
+        allow update: if isSignedIn() && isValidId(payslipId) && isValidPayslip(incoming(), companyId) &&
+                         incoming().employeeUid == existing().employeeUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCompanyManager(companyId) &&
+                         (existing().payrollStatus != 'LOCKED_AUTHORIZED' || isCompanyOwner(companyId)) &&
+                         (incoming().payrollStatus != 'LOCKED_AUTHORIZED' || isCompanyOwner(companyId)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'payableDays', 'presentDays', 'absentDays', 'paidLeaveDays', 'unpaidLeaveDays',
+                           'overtimeHours', 'basicSalary', 'hraAmount', 'allowancesAmount', 'overtimePay',
+                           'incentiveBonus', 'grossSalary', 'pfDeduction', 'esiDeduction', 'professionalTax',
+                           'tdsDeduction', 'advanceDeduction', 'latePenaltyDeduction', 'netSalary',
+                           'payrollStatus', 'authorizedBy', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
+      match /announcements/{announcementId} {
+        allow get: if isSignedIn() && isValidId(announcementId) &&
+                      (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in existing().memberUids || request.auth.uid in existing().managerUids);
+        allow create: if isSignedIn() && isValidId(announcementId) && isValidAnnouncement(incoming(), companyId) &&
+                         incoming().authorUid == request.auth.uid &&
+                         isCompanyManager(companyId);
+        allow update: if isSignedIn() && isValidId(announcementId) && isValidAnnouncement(incoming(), companyId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().memberUids.hasAll(existing().memberUids);
+        allow delete: if isCompanyOwner(companyId) && isValidId(announcementId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) && existing().recipientUid == request.auth.uid;
+        allow list: if isSignedIn() && existing().recipientUid == request.auth.uid;
+        allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming(), companyId) &&
+                         isCompanyMember(companyId);
+        allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming(), companyId) &&
+                         existing().recipientUid == request.auth.uid &&
+                         incoming().recipientUid == existing().recipientUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['unread', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /company_invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(inviteCode) && isValidCompanyInvite(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       isCompanyOwner(incoming().companyId);
+      allow update: if isSignedIn() && isValidId(inviteCode) && isValidCompanyInvite(incoming()) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['defaultBranchId', 'defaultBranchName', 'managerUids', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(inviteCode) && existing().ownerUid == request.auth.uid;
+    }
+
+    match /employee_invites/{inviteToken} {
+      allow get: if isSignedIn() && isValidId(inviteToken);
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in existing().managerUids ||
+                      (request.auth.token.email_verified == true &&
+                       existing().invitedEmail == request.auth.token.email.lower()));
+      allow create: if isSignedIn() && isValidId(inviteToken) && isValidEmployeeInvite(incoming()) &&
+                       incoming().invitedByUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       isCompanyManager(incoming().companyId);
+      allow update: if isSignedIn() && isValidId(inviteToken) && isValidEmployeeInvite(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().companyId == existing().companyId &&
+                       incoming().employeeDocId == existing().employeeDocId && (
+                         (isCompanyManager(existing().companyId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expiresAtEpochMs', 'updatedAt'])) ||
+                         (existing().status == 'PENDING' &&
+                          incoming().status == 'ACCEPTED' &&
+                          incoming().acceptedByUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && isValidId(inviteToken) && isCompanyOwner(existing().companyId);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) &&
+                    (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids || isSuperAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().employeeUid == request.auth.uid || request.auth.uid in existing().managerUids || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+                       incoming().employeeUid == request.auth.uid &&
+                       incoming().status == 'OPEN';
+      allow update: if isSignedIn() && isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+                       incoming().employeeUid == existing().employeeUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isSuperAdmin() || request.auth.uid in existing().managerUids) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /saas_plans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId);
+      allow list: if isSignedIn();
+      allow create: if isSuperAdmin() && isValidId(planId) && isValidSaasPlan(incoming());
+      allow update: if isSuperAdmin() && isValidId(planId) && isValidSaasPlan(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'planName', 'maxEmployees', 'monthlyPriceInr', 'featuresSummary', 'active', 'updatedBy', 'updatedAt'
+                       ]);
+      allow delete: if false;
+    }
+
+    match /platform_ledger/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().ownerUid == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(entryId) && isValidPlatformLedger(incoming()) &&
+                       (incoming().ownerUid == request.auth.uid || isSuperAdmin());
+      allow update: if isSuperAdmin() && isValidId(entryId) && isValidPlatformLedger(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) &&
+                    (existing().actorUid == request.auth.uid || request.auth.uid in existing().managerUids || isSuperAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().actorUid == request.auth.uid || request.auth.uid in existing().managerUids || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /telemetry_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) &&
+                    (existing().actorUid == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().actorUid == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(eventId) && isValidTelemetryEvent(incoming()) &&
+                       incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,508 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated Google user profile and company membership pointer",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "companyId": { "type": "string" },
+        "employeeDocId": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "HR", "SUPERVISOR", "EMPLOYEE", "UNASSIGNED"] },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Multi-tenant registered organization with work, payroll, and SaaS subscription config",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "businessType": { "type": "string" },
+        "registeredAddress": { "type": "string" },
+        "companyEmail": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "employeeCountCap": { "type": "integer" },
+        "workingDays": { "type": "array" },
+        "workHoursPerDay": { "type": "number" },
+        "payrollDivisor": { "type": "integer" },
+        "overtimeMultiplier": { "type": "number" },
+        "lateGraceMinutes": { "type": "integer" },
+        "latePenaltyRule": { "type": "string" },
+        "earlyLeaveMinutes": { "type": "integer" },
+        "subscriptionPlan": { "type": "string" },
+        "subscriptionStatus": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "gstin": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "currencyCode": { "type": "string" },
+        "billingCycle": { "type": "string" },
+        "trialEndsAtEpochMs": { "type": "integer" },
+        "nextBillingDateIso": { "type": "string" },
+        "onboardingCompleted": { "type": "boolean" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "businessType", "ownerUid", "ownerName", "inviteCode", "managerUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "CompanyInvite": {
+      "title": "CompanyInvite",
+      "description": "Lookup document mapping an invite code to a company and default branch",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "defaultBranchId": { "type": "string" },
+        "defaultBranchName": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "companyName", "ownerUid", "defaultBranchId", "defaultBranchName", "managerUids", "createdAt", "updatedAt"]
+    },
+    "EmployeeInvite": {
+      "title": "EmployeeInvite",
+      "description": "Personal employee invitation linking pre-onboarded role, branch, shift, and salary record to an incoming Google user",
+      "type": "object",
+      "properties": {
+        "inviteToken": { "type": "string" },
+        "companyId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "employeeDocId": { "type": "string" },
+        "invitedEmail": { "type": "string" },
+        "fullName": { "type": "string" },
+        "role": { "type": "string", "enum": ["EMPLOYEE", "SUPERVISOR", "HR"] },
+        "branchId": { "type": "string" },
+        "branchName": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "REVOKED"] },
+        "invitedByUid": { "type": "string" },
+        "invitedByName": { "type": "string" },
+        "acceptedByUid": { "type": "string" },
+        "expiresAtEpochMs": { "type": "integer" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteToken", "companyId", "companyName", "employeeDocId", "invitedEmail", "fullName", "role", "branchId", "status", "invitedByUid", "managerUids", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Office or factory branch with GPS coordinates and strict geofence radius",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "geofenceRadiusMeters": { "type": "integer" },
+        "requireLiveSelfie": { "type": "boolean" },
+        "strictGeofence": { "type": "boolean" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "name", "latitude", "longitude", "geofenceRadiusMeters", "requireLiveSelfie", "strictGeofence", "managerUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Shift": {
+      "title": "Shift",
+      "description": "Work shift definition supporting day, night, rotational, and overnight schedules",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "name": { "type": "string" },
+        "shiftType": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "overnight": { "type": "boolean" },
+        "breakMinutes": { "type": "integer" },
+        "gracePeriodMinutes": { "type": "integer" },
+        "weeklyOffDays": { "type": "array" },
+        "overtimeAfterMinutes": { "type": "integer" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "name", "shiftType", "startTime", "endTime", "overnight", "managerUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Holiday": {
+      "title": "Holiday",
+      "description": "Company holiday calendar entry",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "title": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "holidayType": { "type": "string" },
+        "paidHoliday": { "type": "boolean" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "title", "dateIso", "holidayType", "paidHoliday", "managerUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "EmployeeRecord": {
+      "title": "EmployeeRecord",
+      "description": "Employee profile, branch/shift assignment, leave balance, and salary structure",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "employeeUid": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "department": { "type": "string" },
+        "team": { "type": "string" },
+        "designation": { "type": "string" },
+        "role": { "type": "string" },
+        "branchId": { "type": "string" },
+        "branchName": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "inviteToken": { "type": "string" },
+        "monthlySalary": { "type": "number" },
+        "basicPercent": { "type": "number" },
+        "hraPercent": { "type": "number" },
+        "allowances": { "type": "number" },
+        "pfApplicable": { "type": "boolean" },
+        "esiApplicable": { "type": "boolean" },
+        "professionalTax": { "type": "number" },
+        "tdsMonthly": { "type": "number" },
+        "paidLeaveBalance": { "type": "number" },
+        "compOffBalance": { "type": "number" },
+        "employmentStatus": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "employeeUid", "employeeCode", "fullName", "email", "role", "branchId", "monthlySalary", "employmentStatus", "managerUids", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Verified GPS geofence and live camera selfie attendance entry",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "employeeUid": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "branchId": { "type": "string" },
+        "branchName": { "type": "string" },
+        "shiftName": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "status": { "type": "string" },
+        "checkInIso": { "type": "string" },
+        "checkOutIso": { "type": "string" },
+        "checkInLat": { "type": "number" },
+        "checkInLng": { "type": "number" },
+        "checkInDistanceMeters": { "type": "number" },
+        "checkInAccuracyMeters": { "type": "number" },
+        "checkInMockDetected": { "type": "boolean" },
+        "checkInSelfieThumb": { "type": "string" },
+        "checkOutLat": { "type": "number" },
+        "checkOutLng": { "type": "number" },
+        "checkOutDistanceMeters": { "type": "number" },
+        "checkOutSelfieThumb": { "type": "string" },
+        "workedMinutes": { "type": "integer" },
+        "overtimeMinutes": { "type": "integer" },
+        "auditTrail": { "type": "string" },
+        "verifiedBySupervisor": { "type": "boolean" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "employeeUid", "employeeName", "branchId", "dateIso", "status", "checkInIso", "checkInDistanceMeters", "checkInMockDetected", "checkInSelfieThumb", "managerUids", "createdAt", "updatedAt"]
+    },
+    "WorkRequest": {
+      "title": "WorkRequest",
+      "description": "Leave, Comp-Off, Overtime, and Attendance Correction approval workflow item",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "employeeUid": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "branchId": { "type": "string" },
+        "branchName": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["LEAVE", "COMP_OFF", "OVERTIME", "CORRECTION"] },
+        "targetDateIso": { "type": "string" },
+        "endDateIso": { "type": "string" },
+        "leaveType": { "type": "string" },
+        "requestedMinutes": { "type": "integer" },
+        "reason": { "type": "string" },
+        "failureContext": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING_SUPERVISOR", "PENDING_HR", "APPROVED", "REJECTED"] },
+        "supervisorActionBy": { "type": "string" },
+        "hrActionBy": { "type": "string" },
+        "reviewerNote": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "employeeUid", "employeeName", "branchId", "requestType", "targetDateIso", "reason", "status", "managerUids", "createdAt", "updatedAt"]
+    },
+    "Payslip": {
+      "title": "Payslip",
+      "description": "Monthly computed employee payslip with earnings, statutory deductions, and lock status",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "employeeUid": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "department": { "type": "string" },
+        "designation": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "monthLabel": { "type": "string" },
+        "payableDays": { "type": "number" },
+        "presentDays": { "type": "number" },
+        "absentDays": { "type": "number" },
+        "paidLeaveDays": { "type": "number" },
+        "unpaidLeaveDays": { "type": "number" },
+        "overtimeHours": { "type": "number" },
+        "basicSalary": { "type": "number" },
+        "hraAmount": { "type": "number" },
+        "allowancesAmount": { "type": "number" },
+        "overtimePay": { "type": "number" },
+        "incentiveBonus": { "type": "number" },
+        "grossSalary": { "type": "number" },
+        "pfDeduction": { "type": "number" },
+        "esiDeduction": { "type": "number" },
+        "professionalTax": { "type": "number" },
+        "tdsDeduction": { "type": "number" },
+        "advanceDeduction": { "type": "number" },
+        "latePenaltyDeduction": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "payrollStatus": { "type": "string", "enum": ["DRAFT", "HR_VERIFIED", "LOCKED_AUTHORIZED"] },
+        "authorizedBy": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "employeeUid", "employeeName", "monthKey", "monthLabel", "grossSalary", "netSalary", "payrollStatus", "managerUids", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Branch or company-wide announcement",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "branchId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "branchId", "title", "message", "authorUid", "authorName", "managerUids", "memberUids", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User-targeted alert for attendance, approvals, or payroll",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "recipientUid": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "unread": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "recipientUid", "title", "body", "category", "unread", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Employee or company support ticket",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "employeeUid": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "companyName", "employeeUid", "employeeName", "category", "subject", "description", "status", "managerUids", "createdAt", "updatedAt"]
+    },
+    "SaasPlan": {
+      "title": "SaasPlan",
+      "description": "DreWork dynamic SaaS subscription plan pricing managed by Super Admin",
+      "type": "object",
+      "properties": {
+        "planName": { "type": "string" },
+        "maxEmployees": { "type": "integer" },
+        "monthlyPriceInr": { "type": "number" },
+        "featuresSummary": { "type": "string" },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planName", "maxEmployees", "monthlyPriceInr", "featuresSummary", "active", "createdAt", "updatedAt"]
+    },
+    "PlatformLedgerEntry": {
+      "title": "PlatformLedgerEntry",
+      "description": "SaaS subscription billing and payment record with GST and payment reference",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "planName": { "type": "string" },
+        "subtotalInr": { "type": "number" },
+        "gstAmountInr": { "type": "number" },
+        "amountInr": { "type": "number" },
+        "invoiceNumber": { "type": "string" },
+        "billingCycle": { "type": "string", "enum": ["MONTHLY", "ANNUAL", "TRIAL"] },
+        "paymentMethod": { "type": "string" },
+        "transactionRef": { "type": "string" },
+        "gstin": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PENDING", "PENDING_VERIFICATION", "FAILED"] },
+        "billingMonth": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "companyName", "ownerUid", "planName", "amountInr", "invoiceNumber", "paymentStatus", "billingMonth", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable compliance audit log entry",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "actorUid", "actorName", "actorRole", "action", "details", "managerUids", "createdAt", "updatedAt"]
+    },
+    "TelemetryEvent": {
+      "title": "TelemetryEvent",
+      "description": "Privacy-safe production monitoring telemetry event",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "eventType": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARN", "ERROR", "CRITICAL"] },
+        "message": { "type": "string" },
+        "latencyMs": { "type": "integer" },
+        "appVersion": { "type": "string" },
+        "osApi": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "actorUid", "eventType", "severity", "message", "appVersion", "osApi", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/user_accounts/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Signed-in user account metadata"
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Multi-tenant company configuration"
+    },
+    "/company_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/CompanyInvite" },
+      "description": "Company invite lookup by uppercase code"
+    },
+    "/employee_invites/{inviteToken}": {
+      "schema": { "$ref": "#/entities/EmployeeInvite" },
+      "description": "Personal role/branch-targeted employee invitation tokens"
+    },
+    "/companies/{companyId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Company branch geofences"
+    },
+    "/companies/{companyId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/Shift" },
+      "description": "Company shift definitions"
+    },
+    "/companies/{companyId}/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/Holiday" },
+      "description": "Company holiday calendar"
+    },
+    "/companies/{companyId}/employees/{employeeDocId}": {
+      "schema": { "$ref": "#/entities/EmployeeRecord" },
+      "description": "Employee directory and salary records"
+    },
+    "/companies/{companyId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "GPS and selfie verified attendance records"
+    },
+    "/companies/{companyId}/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/WorkRequest" },
+      "description": "Leave, Comp-Off, Overtime, and Correction requests"
+    },
+    "/companies/{companyId}/payslips/{payslipId}": {
+      "schema": { "$ref": "#/entities/Payslip" },
+      "description": "Monthly payroll payslips"
+    },
+    "/companies/{companyId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Branch and company announcements"
+    },
+    "/companies/{companyId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User-targeted notifications"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Employee and company support tickets"
+    },
+    "/saas_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SaasPlan" },
+      "description": "DreWork SaaS pricing plans"
+    },
+    "/platform_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/PlatformLedgerEntry" },
+      "description": "SaaS subscription payment ledger"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system and attendance correction audit trail"
+    },
+    "/telemetry_events/{eventId}": {
+      "schema": { "$ref": "#/entities/TelemetryEvent" },
+      "description": "Production monitoring telemetry stream"
+    }
+  }
+}
